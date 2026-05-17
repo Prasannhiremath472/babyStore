@@ -1,10 +1,17 @@
-require('dotenv').config();
+// Load .env.local for local dev, .env for production
+const fs = require('fs');
+const path = require('path');
+const localEnv = path.join(__dirname, '.env.local');
+if (fs.existsSync(localEnv) && process.env.NODE_ENV !== 'production') {
+  require('dotenv').config({ path: localEnv });
+} else {
+  require('dotenv').config();
+}
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
 const morgan = require('morgan');
-const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 4000;
