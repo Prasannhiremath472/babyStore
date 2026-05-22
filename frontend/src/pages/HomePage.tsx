@@ -15,8 +15,6 @@ import BestsellerSection        from '../components/home/BestsellerSection';
 import FeaturedBrands           from '../components/home/FeaturedBrands';
 import TestimonialsSection      from '../components/home/TestimonialsSection';
 import PremiumBoutiques         from '../components/home/PremiumBoutiques';
-import PriceFilterBanner        from '../components/home/PriceFilterBanner';
-import CategoryProductSection   from '../components/home/CategoryProductSection';
 import ProductCard              from '../components/products/ProductCard';
 import ProductCardSkeleton      from '../components/products/ProductCardSkeleton';
 import { productsApi }          from '../services/api/products.api';
@@ -62,7 +60,10 @@ export default function HomePage() {
         {/* 1. HERO CAROUSEL */}
         <HeroSection />
 
-        {/* 2. WHY CHOOSE US */}
+        {/* 2. PROMO BANNERS */}
+        <PromoBanners />
+
+        {/* 2b. WHY PARENTS TRUST US */}
         <WhyChooseUs />
 
         {/* 3. CATEGORY ICON GRID */}
@@ -71,7 +72,10 @@ export default function HomePage() {
         {/* 4. FLASH SALE WITH COUNTDOWN */}
         <FlashSaleSection />
 
-        {/* 5. FEATURED PRODUCTS */}
+        {/* 5. SHOP BY AGE */}
+        <ShopByAge />
+
+        {/* 6. FEATURED PRODUCTS */}
         <section className="py-14 bg-white">
           <div className="section-container">
             <div className="flex items-end justify-between mb-8">
@@ -97,17 +101,8 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 6. PREMIUM BOUTIQUES — FirstCry style 2×3 image grid cards */}
+        {/* 7. PREMIUM BOUTIQUES — FirstCry style 2×3 image grid cards */}
         <PremiumBoutiques />
-
-        {/* 7. PROMO BANNERS */}
-        <PromoBanners />
-
-        {/* 8. PRICE FILTER BANNER + CLOTHING SUBCATEGORIES */}
-        <PriceFilterBanner />
-
-        {/* 9. SHOP BY AGE */}
-        <ShopByAge />
 
         {/* 8. BESTSELLERS */}
         <section className="py-14 bg-gradient-to-b from-orange-50 to-white">
@@ -163,9 +158,6 @@ export default function HomePage() {
             </div>
           </section>
         )}
-
-        {/* 10. CATEGORY PRODUCT SECTIONS — FirstCry style image subcategory grids */}
-        <CategoryProductSection />
 
         {/* 11. BRANDS MARQUEE */}
         <FeaturedBrands />

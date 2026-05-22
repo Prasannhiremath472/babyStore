@@ -1,7 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Phone, Navigation2, Search, MapPin, X, ChevronLeft } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Phone, Navigation2, Search, MapPin, X, ChevronLeft, Loader2 } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { getDistance } from '../hooks/useGeolocation';
+
+const API_BASE =
+  typeof window !== 'undefined' && window.location.hostname.includes('mybabystore.net')
+    ? 'https://api.mybabystore.net/api/v1'
+    : 'http://localhost:4000/api/v1';
 
 const STORES = [
   {
@@ -102,27 +108,103 @@ const STORES = [
   },
 ];
 
+type Store = typeof STORES[0] & { computedDist?: number };
+
 export default function StoreLocatorPage() {
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [detecting, setDetecting] = useState(false);
+  const [allStores, setAllStores] = useState<Store[]>(STORES);
+  const [sortedStores, setSortedStores] = useState<Store[]>(STORES);
   const listRef = useRef<HTMLDivElement>(null);
+  const storeRefs = useRef<Record<number, HTMLButtonElement | null>>({});
 
-  const filtered = STORES.filter(s =>
+  // Fetch stores from API on mount
+  useEffect(() => {
+    fetch(`${API_BASE}/stores`)
+      .then(r => r.json())
+      .then(json => {
+        if (json.success && json.data?.length) {
+          const mapped = json.data.map((s: any) => ({
+            id: s.id,
+            name: s.name,
+            area: `${s.area}, ${s.city}, ${s.state}`,
+            distance: '',
+            time: '',
+            phone: s.phone ?? '',
+            lat: Number(s.lat),
+            lng: Number(s.lng),
+            image: s.image_url ?? 'https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a?w=120&q=80',
+            mapUrl: s.map_url ?? `https://www.google.com/maps/search/${encodeURIComponent(s.name)}`,
+          }));
+          setAllStores(mapped);
+          setSortedStores(mapped);
+        }
+      })
+      .catch(() => {}); // keep fallback STORES if API unreachable
+  }, []);
+
+  // Auto-select store from ?store= query param (set by NearestStoreModal)
+  useEffect(() => {
+    const storeParam = searchParams.get('store');
+    if (!storeParam) return;
+    const id = parseInt(storeParam, 10);
+    if (!id) return;
+    setSelectedId(id);
+    // Scroll the list item into view after a short delay (stores may still be loading)
+    const tryScroll = (attempts = 0) => {
+      const el = storeRefs.current[id];
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (attempts < 10) {
+        setTimeout(() => tryScroll(attempts + 1), 150);
+      }
+    };
+    setTimeout(() => tryScroll(), 300);
+  }, [searchParams, sortedStores]);
+
+  // On mount: if location already granted, silently get it and sort stores by distance
+  useEffect(() => {
+    const prev = localStorage.getItem('mybaby_location_asked');
+    if (prev === 'granted' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          applyLocation(coords, allStores);
+        },
+        () => {},
+        { timeout: 8000, maximumAge: 300000 }
+      );
+    }
+  }, [allStores]);
+
+  const applyLocation = (coords: { lat: number; lng: number }, stores: Store[]) => {
+    setUserLocation(coords);
+    const withDist = stores.map(s => ({
+      ...s,
+      computedDist: getDistance(coords, { lat: s.lat, lng: s.lng }),
+    })).sort((a, b) => (a.computedDist ?? 0) - (b.computedDist ?? 0));
+    setSortedStores(withDist);
+    setSelectedId(withDist[0].id);
+  };
+
+  const filtered = sortedStores.filter(s =>
     !search ||
     s.name.toLowerCase().includes(search.toLowerCase()) ||
     s.area.toLowerCase().includes(search.toLowerCase())
   );
 
-  const selectedStore = STORES.find(s => s.id === selectedId);
+  const selectedStore = sortedStores.find(s => s.id === selectedId);
 
   // Auto-detect location
   const detectLocation = () => {
     setDetecting(true);
     navigator.geolocation?.getCurrentPosition(
       pos => {
-        setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        applyLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }, allStores);
+        localStorage.setItem('mybaby_location_asked', 'granted');
         setDetecting(false);
       },
       () => setDetecting(false)
@@ -202,10 +284,11 @@ export default function StoreLocatorPage() {
                 filtered.map(store => (
                   <button
                     key={store.id}
+                    ref={el => { storeRefs.current[store.id] = el; }}
                     onClick={() => handleStoreClick(store.id)}
                     className={`w-full text-left flex items-start gap-3.5 px-4 py-4 border-b border-gray-100 transition-colors ${
                       selectedId === store.id
-                        ? 'bg-primary/5 border-l-4 border-l-primary'
+                        ? 'bg-sky-50 border-l-4 border-l-sky-500'
                         : 'hover:bg-gray-50 border-l-4 border-l-transparent'
                     }`}
                   >
@@ -229,8 +312,18 @@ export default function StoreLocatorPage() {
                         {store.area}
                       </p>
                       <p className="text-xs text-gray-500">
-                        {store.distance} | {store.time}
+                        {(store as any).computedDist != null
+                          ? ((store as any).computedDist < 1
+                              ? `${((store as any).computedDist * 1000).toFixed(0)} m away`
+                              : `${(store as any).computedDist.toFixed(1)} km away`)
+                          : `${store.distance} | ${store.time}`
+                        }
                       </p>
+                      {store.id === selectedId && (
+                        <span className="inline-flex items-center gap-0.5 mt-1 text-[10px] font-bold text-sky-600 bg-sky-100 px-1.5 py-0.5 rounded-full">
+                          📍 {(store as any).computedDist != null ? 'Nearest Store' : 'Selected Store'}
+                        </span>
+                      )}
                     </div>
 
                     {/* Action icons */}
@@ -266,8 +359,11 @@ export default function StoreLocatorPage() {
                 disabled={detecting}
                 className="w-full flex items-center justify-center gap-2 py-3.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-60"
               >
-                <MapPin className="w-4 h-4 text-primary" />
-                {detecting ? 'Detecting location…' : 'Auto Detect Location'}
+                {detecting
+                  ? <Loader2 className="w-4 h-4 text-primary animate-spin" />
+                  : <MapPin className="w-4 h-4 text-primary" />
+                }
+                {detecting ? 'Detecting location…' : userLocation ? '📍 Location detected — Re-detect' : 'Auto Detect Location'}
               </button>
             </div>
           </div>

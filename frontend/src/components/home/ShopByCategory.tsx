@@ -53,7 +53,7 @@ export default function ShopByCategory() {
                 <div className={`w-12 h-12 rounded-full bg-gradient-to-br ${cat.color} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all group-hover:scale-110`}>
                   <span className="text-2xl drop-shadow-sm">{cat.emoji}</span>
                 </div>
-                <span className="text-[10px] font-bold text-gray-700 text-center leading-snug">{cat.name}</span>
+                <span className="text-sm font-bold text-gray-700 text-center leading-snug">{cat.name}</span>
               </Link>
             </motion.div>
           ))}

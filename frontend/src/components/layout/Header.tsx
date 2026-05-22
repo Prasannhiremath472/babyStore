@@ -5,8 +5,9 @@ import {
   Search, ShoppingCart, Heart, User, Menu, X, ChevronDown,
   MapPin, Truck, Tag, Phone, Bell, Sparkles, ChevronRight,
   Baby, LogOut, Package, Settings, Star, Mic, ArrowRight,
-  Gift, Store, HelpCircle, Percent, Clock
+  Gift, Store, HelpCircle, Percent, Clock, Wifi, WifiOff
 } from 'lucide-react';
+import { getShoppingMode, setShoppingMode, ShoppingMode } from '../location/NearestStoreModal';
 import { useAppSelector, useAppDispatch } from '../../store';
 import { toggleMobileMenu, toggleSearch } from '../../store/slices/uiSlice';
 import { logoutThunk } from '../../store/slices/authSlice';
@@ -101,6 +102,7 @@ export default function Header() {
   const [searchResults, setSearchResults]   = useState<any[]>([]);
   const [searching, setSearching]           = useState(false);
   const [profileOpen, setProfileOpen]       = useState(false);
+  const [shoppingMode, setMode]             = useState<ShoppingMode>(getShoppingMode);
   const dispatch    = useAppDispatch();
   const navigate    = useNavigate();
   const { isAuthenticated, user } = useAppSelector(s => s.auth);
@@ -113,6 +115,21 @@ export default function Header() {
     window.addEventListener('scroll', fn, { passive: true });
     return () => window.removeEventListener('scroll', fn);
   }, []);
+
+  // Keep toggle in sync if modal changes the mode
+  useEffect(() => {
+    const handler = (e: Event) => {
+      setMode((e as CustomEvent).detail?.mode as ShoppingMode);
+    };
+    window.addEventListener('mybaby-mode-change', handler);
+    return () => window.removeEventListener('mybaby-mode-change', handler);
+  }, []);
+
+  const handleToggleMode = () => {
+    const next = shoppingMode === 'offline' ? 'online' : 'offline';
+    setMode(next);
+    setShoppingMode(next);
+  };
 
   // Live search
   useEffect(() => {
@@ -306,6 +323,26 @@ export default function Header() {
 
             {/* ── RIGHT ACTIONS ── */}
             <div className="flex items-center gap-1 ml-auto">
+
+              {/* Online / Offline toggle */}
+              <button
+                onClick={handleToggleMode}
+                title={shoppingMode === 'offline' ? 'Switch to Online Shopping' : 'Switch to In-Store Shopping'}
+                className={`hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border-2 transition-all duration-300 ${
+                  shoppingMode === 'offline'
+                    ? 'bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100'
+                    : 'bg-sky-50 border-sky-200 text-sky-600 hover:bg-sky-100'
+                }`}
+              >
+                {shoppingMode === 'offline'
+                  ? <><WifiOff className="w-3.5 h-3.5" /> In-Store</>
+                  : <><Wifi className="w-3.5 h-3.5" /> Online</>
+                }
+                {/* pill toggle */}
+                <span className={`ml-1 w-8 h-4 rounded-full relative transition-colors duration-300 ${shoppingMode === 'offline' ? 'bg-purple-400' : 'bg-sky-400'}`}>
+                  <span className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-all duration-300 ${shoppingMode === 'offline' ? 'left-4' : 'left-0.5'}`} />
+                </span>
+              </button>
 
               {/* Wishlist */}
               {isAuthenticated && (

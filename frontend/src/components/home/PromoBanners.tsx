@@ -3,9 +3,9 @@ import { motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 
 const MAIN_BANNERS = [
-  { title: 'Nursery Essentials', desc: 'Create the perfect safe space for your little one', cta: 'Shop Nursery', href: '/category/nursery',
+  { title: 'New Born Baby Products', desc: 'Create the perfect safe space for your little one', cta: 'Shop Now', href: '/products?ageGroup=0-3+months',
     gradient: 'from-purple-500 to-indigo-600', emoji: '🛏️', badge: '🆕 New Collection' },
-  { title: 'Maternity Must-Haves', desc: 'Comfort & care for every stage of motherhood', cta: 'Shop Maternity', href: '/category/maternity',
+  { title: 'Maternity Essentials', desc: 'Comfort & care for every stage of motherhood', cta: 'Shop Maternity', href: '/category/maternity',
     gradient: 'from-pink-500 to-rose-600', emoji: '🤱', badge: '❤️ For New Moms' },
 ];
 

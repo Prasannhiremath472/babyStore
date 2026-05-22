@@ -5,6 +5,7 @@ import MainLayout from './layouts/MainLayout';
 import AuthLayout from './layouts/AuthLayout';
 import ProtectedRoute from './routes/ProtectedRoute';
 import PageLoader from './components/ui/PageLoader';
+import NearestStoreModal from './components/location/NearestStoreModal';
 
 // ── Customer pages ──────────────────────────────────────────────────────────
 const HomePage             = lazy(() => import('./pages/HomePage'));
@@ -50,7 +51,9 @@ const AdminSettings        = lazy(() => import('./admin/pages/settings/SettingsP
 
 export default function App() {
   return (
-    <AnimatePresence mode="wait">
+    <>
+      <NearestStoreModal />
+      <AnimatePresence mode="wait">
       <Suspense fallback={<PageLoader />}>
         <Routes>
           {/* ── Customer Website ─────────────────────────────────────────── */}
@@ -113,6 +116,7 @@ export default function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
-    </AnimatePresence>
+      </AnimatePresence>
+    </>
   );
 }

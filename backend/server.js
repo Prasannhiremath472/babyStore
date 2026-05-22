@@ -68,6 +68,7 @@ app.use('/api/v1/users',       require('./routes/users'));
 app.use('/api/v1/reviews',     require('./routes/reviews'));
 app.use('/api/v1/coupons',     require('./routes/coupons'));
 app.use('/api/v1/analytics',   require('./routes/analytics'));
+app.use('/api/v1/stores',      require('./routes/stores'));
 app.use('/api/v1/admin',       require('./routes/admin'));
 
 // ── 404 handler ───────────────────────────────────────────────────────────────
