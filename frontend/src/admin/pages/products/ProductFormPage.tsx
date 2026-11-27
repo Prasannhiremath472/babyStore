@@ -166,10 +166,14 @@ export default function ProductFormPage() {
                 <div><label className="admin-label">Tags (comma-separated)</label><input value={form.tags} onChange={e => set('tags', e.target.value)} className="admin-input" placeholder="organic, cotton" /></div>
                 <div>
                   <label className="admin-label">Age Group</label>
-                  <select value={form.ageGroup} onChange={e => set('ageGroup', e.target.value)} className="admin-input">
-                    <option value="">Select</option>
-                    {['0-3 months','3-6 months','6-12 months','1-3 years','3-7 years','7-12 years','12+ years'].map(a => <option key={a} value={a}>{a}</option>)}
-                  </select>
+                  <input
+                    value={form.ageGroup} onChange={e => set('ageGroup', e.target.value)}
+                    list="age-group-suggestions" maxLength={100} className="admin-input"
+                    placeholder="e.g. 0-6 months, 2-4 years"
+                  />
+                  <datalist id="age-group-suggestions">
+                    {['0-3 months','3-6 months','6-12 months','1-3 years','3-7 years','7-12 years','12+ years'].map(a => <option key={a} value={a} />)}
+                  </datalist>
                 </div>
               </div>
             </div>
