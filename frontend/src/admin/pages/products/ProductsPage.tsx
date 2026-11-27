@@ -23,7 +23,7 @@ export default function ProductsPage() {
     queryFn: () => adminApiClient.get('/products', { params: { page, limit: 20, search, status: status || undefined } }),
   });
 
-  const products = data?.data?.data?.products || [];
+  const products = data?.data?.products || data?.data?.data?.products || [];
   const total = data?.data?.meta?.total || 0;
 
   const approveMutation = useMutation({
@@ -64,17 +64,20 @@ export default function ProductsPage() {
     {
       header: 'Stock', id: 'stock',
       cell: ({ row }) => {
-        const s = row.original.totalStock || 0;
+        const s = Number(row.original.totalStock) || 0;
         return <span className={`font-semibold ${s <= 10 ? 'text-red-500' : s <= 20 ? 'text-amber-500' : 'text-slate-700'}`}>{s}</span>;
       },
     },
     {
       header: 'Status', accessorKey: 'status',
-      cell: ({ getValue }) => (
-        <span className={`status-badge ${STATUS_STYLES[getValue() as string] || 'badge-inactive'}`}>
-          {(getValue() as string).replace(/_/g, ' ')}
-        </span>
-      ),
+      cell: ({ getValue }) => {
+        const st = (getValue() as string) || 'ACTIVE';
+        return (
+          <span className={`status-badge ${STATUS_STYLES[st] || 'badge-inactive'}`}>
+            {st.replace(/_/g, ' ')}
+          </span>
+        );
+      },
     },
     {
       header: 'Actions', id: 'actions',

@@ -53,8 +53,9 @@ exports.list = async (req, res) => {
 
   const [products] = await db.query(
     `SELECT p.id, p.name, p.slug, p.shortDescription, p.sku, p.isFeatured, p.isBestseller, p.isNew,
-            p.ageGroup, p.tags, p.createdAt,
+            p.ageGroup, p.tags, p.createdAt, p.status,
             b.name as brandName, b.id as brandId,
+            (SELECT COALESCE(SUM(inv.quantity), 0) FROM product_variants pv JOIN inventory inv ON inv.variantId = pv.id WHERE pv.productId = p.id) as totalStock,
             (SELECT url FROM product_images WHERE productId = p.id AND isPrimary = 1 LIMIT 1) as imageUrl,
             (SELECT price FROM product_variants WHERE productId = p.id AND isDefault = 1 LIMIT 1) as price,
             (SELECT comparePrice FROM product_variants WHERE productId = p.id AND isDefault = 1 LIMIT 1) as comparePrice,
