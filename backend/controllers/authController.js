@@ -3,6 +3,7 @@ const bcrypt  = require('bcryptjs');
 const jwt     = require('jsonwebtoken');
 const { v4: uuid } = require('uuid');
 const { sendOTP } = require('../utils/mailer');
+const { logAudit } = require('../utils/audit');
 
 const JWT_SECRET         = process.env.JWT_SECRET          || 'mybaby-secret';
 const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET  || 'mybaby-refresh-secret';
@@ -55,14 +56,27 @@ exports.login = async (req, res) => {
   const user = rows[0];
   if (user.status === 'BANNED') return res.status(403).json({ success: false, message: 'Account banned' });
 
+  const isAdminUser = ['ADMIN', 'SUPER_ADMIN', 'MANAGER'].includes(user.role);
   const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) return res.status(401).json({ success: false, message: 'Invalid credentials' });
+  if (!valid) {
+    if (isAdminUser) await logAudit({ user: { id: user.id }, headers: req.headers, ip: req.ip }, 'LOGIN_FAILED', 'auth', user.id, `Failed admin login for ${user.email}`);
+    return res.status(401).json({ success: false, message: 'Invalid credentials' });
+  }
 
   await db.query('UPDATE users SET lastLoginAt = NOW() WHERE id = ?', [user.id]);
+  if (isAdminUser) await logAudit({ user: { id: user.id }, headers: req.headers, ip: req.ip }, 'LOGIN', 'auth', user.id, `Admin login: ${user.email}`);
 
   const safeUser = { id: user.id, firstName: user.firstName, lastName: user.lastName, email: user.email, phone: user.phone, role: user.role, avatar: user.avatar };
   const tokens = makeTokens(safeUser);
   res.json({ success: true, message: 'Login successful', data: { user: safeUser, ...tokens } });
+};
+
+// POST /auth/logout  (tokens are stateless; this just records the sign-out for admins)
+exports.logout = async (req, res) => {
+  if (['ADMIN', 'SUPER_ADMIN', 'MANAGER'].includes(req.user?.role)) {
+    await logAudit(req, 'LOGOUT', 'auth', req.user.id, `Admin logout: ${req.user.email}`);
+  }
+  res.json({ success: true, message: 'Logged out' });
 };
 
 // POST /auth/refresh

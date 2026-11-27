@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Eye, EyeOff, Lock, Mail, Shield } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../../store';
-import { loginAdmin } from '../../../store/slices/adminAuthSlice';
+import { loginAdmin, adminLogout } from '../../../store/slices/adminAuthSlice';
 import toast from 'react-hot-toast';
 
 export default function AdminLoginPage() {
@@ -19,8 +19,9 @@ export default function AdminLoginPage() {
     const result = await dispatch(loginAdmin({ email, password }));
     if (loginAdmin.fulfilled.match(result)) {
       const user = result.payload.user;
-      const allowed = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'SUPPORT'];
+      const allowed = ['SUPER_ADMIN', 'ADMIN', 'MANAGER'];
       if (!allowed.includes(user.role)) {
+        dispatch(adminLogout());
         toast.error('Access denied. Admin credentials required.');
         return;
       }
@@ -45,8 +46,8 @@ export default function AdminLoginPage() {
       >
         <div className="text-center mb-8">
           <div className="w-14 h-14 bg-indigo-600 rounded-xl flex items-center justify-center text-3xl mx-auto mb-4">🐣</div>
-          <h1 className="text-2xl font-bold text-white">LittleNest Admin</h1>
-          <p className="text-slate-400 text-sm mt-1">Enterprise Management Panel</p>
+          <h1 className="text-2xl font-bold text-white">My Baby Admin</h1>
+          <p className="text-slate-400 text-sm mt-1">Store Management Panel</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -56,7 +57,7 @@ export default function AdminLoginPage() {
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
               <input
                 type="email" value={email} onChange={e => setEmail(e.target.value)}
-                placeholder="admin@littlenest.in" required
+                placeholder="you@example.com" required
                 className="w-full pl-9 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-white text-sm placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
               />
             </div>
@@ -84,12 +85,6 @@ export default function AdminLoginPage() {
           </button>
         </form>
 
-        <div className="mt-6 bg-slate-800 rounded-xl p-4 text-xs text-slate-400 space-y-1.5">
-          <p className="font-semibold text-slate-300 mb-2">Demo Credentials:</p>
-          <div className="flex justify-between"><span>Super Admin:</span><code className="text-indigo-400">superadmin@littlenest.in</code></div>
-          <div className="flex justify-between"><span>Password:</span><code className="text-indigo-400">SuperAdmin@123</code></div>
-          <div className="flex justify-between mt-1"><span>Admin:</span><code className="text-indigo-400">admin@littlenest.in / Admin@123</code></div>
-        </div>
       </motion.div>
     </div>
   );

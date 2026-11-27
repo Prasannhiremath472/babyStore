@@ -8,6 +8,7 @@ if (fs.existsSync(localEnv) && process.env.NODE_ENV !== 'production') {
   require('dotenv').config();
 }
 const express = require('express');
+require('./utils/asyncErrors'); // lets the global error handler catch errors thrown in async route handlers
 const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
@@ -70,6 +71,7 @@ app.use('/api/v1/coupons',     require('./routes/coupons'));
 app.use('/api/v1/analytics',   require('./routes/analytics'));
 app.use('/api/v1/stores',      require('./routes/stores'));
 app.use('/api/v1/admin',       require('./routes/admin'));
+app.use('/api/v1/audit-logs',  require('./routes/auditLogs'));
 
 // ── 404 handler ───────────────────────────────────────────────────────────────
 app.use((req, res) => {
@@ -82,7 +84,11 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ success: false, message: err.message || 'Internal server error' });
 });
 
+// A stray rejected promise should be logged, not take the whole API down
+process.on('unhandledRejection', (reason) => console.error('Unhandled rejection:', reason));
+
 // ── Start server ──────────────────────────────────────────────────────────────
+require('./utils/ensureTables')();
 app.listen(PORT, () => {
   console.log(`✅ My Baby API running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
   console.log(`   DB_HOST: ${process.env.DB_HOST || 'localhost'}`);

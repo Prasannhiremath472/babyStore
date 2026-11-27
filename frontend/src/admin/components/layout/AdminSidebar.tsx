@@ -68,7 +68,7 @@ export default function AdminSidebar() {
         </div>
         {!sidebarCollapsed && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="ml-3 overflow-hidden">
-            <div className="font-bold text-white text-sm leading-none">LittleNest</div>
+            <div className="font-bold text-white text-sm leading-none">My Baby</div>
             <div className="text-xs text-slate-500 mt-0.5">Admin Panel</div>
           </motion.div>
         )}
@@ -103,7 +103,7 @@ export default function AdminSidebar() {
         {!sidebarCollapsed && user && (
           <div className="flex items-center gap-3 px-2 py-2 mb-2">
             <div className="w-8 h-8 bg-indigo-600 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0">
-              {user.firstName[0]}{user.lastName[0]}
+              {user.firstName?.[0]}{user.lastName?.[0]}
             </div>
             <div className="overflow-hidden">
               <div className="text-xs font-semibold text-white truncate">{user.firstName} {user.lastName}</div>

@@ -1,5 +1,6 @@
 const db   = require('../models/db');
 const { v4: uuid } = require('uuid');
+const { logAudit } = require('../utils/audit');
 
 exports.list = async (req, res) => {
   const [rows] = await db.query(
@@ -29,17 +30,35 @@ exports.create = async (req, res) => {
   const id = uuid();
   await db.query('INSERT INTO categories (id, name, slug, description, icon, parentId, sortOrder, isFeatured, isActive, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?,?,1,NOW(),NOW())',
     [id, name, slugVal, description || null, icon || null, parentId || null, sortOrder || 0, isFeatured ? 1 : 0]);
+  await logAudit(req, 'CREATE', 'category', id, `Created category "${name}"`);
   res.status(201).json({ success: true, data: { id, name, slug: slugVal } });
 };
 
 exports.update = async (req, res) => {
-  const { name, description, icon, sortOrder, isFeatured, isActive } = req.body;
-  await db.query('UPDATE categories SET name=?, description=?, icon=?, sortOrder=?, isFeatured=?, isActive=?, updatedAt=NOW() WHERE id=?',
-    [name, description, icon, sortOrder, isFeatured ? 1 : 0, isActive ? 1 : 0, req.params.id]);
+  const [rows] = await db.query('SELECT id, name FROM categories WHERE id = ? AND deletedAt IS NULL', [req.params.id]);
+  if (!rows.length) return res.status(404).json({ success: false, message: 'Category not found' });
+  const { description, icon, sortOrder, isFeatured, isActive } = req.body;
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : null;
+  if (req.body.name !== undefined && !name) return res.status(400).json({ success: false, message: 'Category name is required' });
+  // Only the fields that were sent are changed
+  await db.query(
+    `UPDATE categories SET name = COALESCE(?, name), description = COALESCE(?, description), icon = COALESCE(?, icon),
+       sortOrder = COALESCE(?, sortOrder), isFeatured = COALESCE(?, isFeatured), isActive = COALESCE(?, isActive), updatedAt = NOW()
+     WHERE id = ?`,
+    [name, description ?? null, icon ?? null,
+     sortOrder === undefined ? null : Number(sortOrder) || 0,
+     isFeatured === undefined ? null : (isFeatured ? 1 : 0),
+     isActive === undefined ? null : (isActive ? 1 : 0),
+     req.params.id]
+  );
+  await logAudit(req, 'UPDATE', 'category', req.params.id, `Updated category "${name || rows[0].name}"`);
   res.json({ success: true, message: 'Category updated' });
 };
 
 exports.remove = async (req, res) => {
+  const [rows] = await db.query('SELECT name FROM categories WHERE id = ? AND deletedAt IS NULL', [req.params.id]);
+  if (!rows.length) return res.status(404).json({ success: false, message: 'Category not found' });
   await db.query('UPDATE categories SET deletedAt = NOW() WHERE id = ?', [req.params.id]);
+  await logAudit(req, 'DELETE', 'category', req.params.id, `Deleted category "${rows[0].name}"`);
   res.json({ success: true, message: 'Category deleted' });
 };

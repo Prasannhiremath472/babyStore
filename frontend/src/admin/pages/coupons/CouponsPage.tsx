@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Power } from 'lucide-react';
 import { adminApiClient } from '../../../services/api/adminClient';
 import DataTable from '../../components/shared/DataTable';
 import toast from 'react-hot-toast';
@@ -17,22 +17,36 @@ export default function CouponsPage() {
     endDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
   });
 
-  const { data, isLoading } = useQuery({ queryKey: ['admin','coupons'], queryFn: () => adminApiClient.get('/coupons/admin') });
+  const { data, isLoading } = useQuery({ queryKey: ['admin','coupons'], queryFn: () => adminApiClient.get('/coupons') });
   const coupons = data?.data?.data || [];
 
   const createMutation = useMutation({
-    mutationFn: (d: any) => adminApiClient.post('/coupons/admin', d),
+    mutationFn: (d: any) => adminApiClient.post('/coupons', d),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin','coupons'] }); setIsAdding(false); toast.success('Coupon created'); },
+    onError: (e: any) => toast.error(e.response?.data?.message || 'Failed to create coupon'),
   });
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => adminApiClient.delete(`/coupons/admin/${id}`),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin','coupons'] }); toast.success('Deleted'); },
+    mutationFn: (id: string) => adminApiClient.delete(`/coupons/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin','coupons'] }); toast.success('Coupon deleted'); },
+    onError: (e: any) => toast.error(e.response?.data?.message || 'Failed to delete coupon'),
+  });
+  const toggleMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) => adminApiClient.patch(`/coupons/${id}`, { isActive }),
+    onSuccess: (_r, v) => { qc.invalidateQueries({ queryKey: ['admin','coupons'] }); toast.success(v.isActive ? 'Coupon enabled' : 'Coupon disabled'); },
+    onError: (e: any) => toast.error(e.response?.data?.message || 'Failed to update coupon'),
   });
 
   const columns: ColumnDef<any>[] = [
     { header: 'Code', accessorKey: 'code', cell: ({ getValue }) => <code className="bg-slate-100 px-2 py-0.5 rounded text-indigo-600 font-bold text-xs">{getValue() as string}</code> },
-    { header: 'Discount', id: 'discount', cell: ({ row }) => `${row.original.discountValue}${row.original.discountType === 'PERCENTAGE' ? '%' : '₹'} off` },
-    { header: 'Min Order', accessorKey: 'minOrderAmount', cell: ({ getValue }) => `₹${getValue() || 0}` },
+    {
+      header: 'Discount', id: 'discount',
+      cell: ({ row }) => row.original.discountType === 'FREE_SHIPPING'
+        ? 'Free shipping'
+        : row.original.discountType === 'PERCENTAGE'
+          ? `${Number(row.original.discountValue)}% off`
+          : `₹${Number(row.original.discountValue)} off`,
+    },
+    { header: 'Min Order', accessorKey: 'minOrderAmount', cell: ({ getValue }) => `₹${Number(getValue() || 0)}` },
     { header: 'Used', id: 'used', cell: ({ row }) => `${row.original.usedCount}${row.original.usageLimit ? ` / ${row.original.usageLimit}` : ''}` },
     {
       header: 'Validity', id: 'validity',
@@ -47,7 +61,23 @@ export default function CouponsPage() {
       },
     },
     { header: 'Status', accessorKey: 'isActive', cell: ({ getValue }) => <span className={`status-badge ${getValue() ? 'badge-active' : 'badge-inactive'}`}>{getValue() ? 'Active' : 'Inactive'}</span> },
-    { header: 'Actions', id: 'actions', cell: ({ row }) => <button onClick={() => { if (confirm('Delete?')) deleteMutation.mutate(row.original.id); }} className="p-1.5 hover:text-red-500 hover:bg-red-50 rounded"><Trash2 className="w-3.5 h-3.5" /></button> },
+    {
+      header: 'Actions', id: 'actions',
+      cell: ({ row }) => (
+        <div className="flex gap-1">
+          <button
+            onClick={() => toggleMutation.mutate({ id: row.original.id, isActive: !row.original.isActive })}
+            className={`p-1.5 rounded ${row.original.isActive ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-100'}`}
+            title={row.original.isActive ? 'Disable coupon' : 'Enable coupon'}
+            aria-label={row.original.isActive ? 'Disable coupon' : 'Enable coupon'}
+          ><Power className="w-3.5 h-3.5" /></button>
+          <button
+            onClick={() => { if (confirm(`Delete coupon ${row.original.code}?`)) deleteMutation.mutate(row.original.id); }}
+            className="p-1.5 hover:text-red-500 hover:bg-red-50 rounded" title="Delete coupon" aria-label="Delete coupon"
+          ><Trash2 className="w-3.5 h-3.5" /></button>
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -77,7 +107,7 @@ export default function CouponsPage() {
             </div>
             <div className="flex gap-3 mt-5">
               <button onClick={() => setIsAdding(false)} className="flex-1 btn-admin-secondary justify-center">Cancel</button>
-              <button onClick={() => createMutation.mutate({ ...form, startDate: new Date(form.startDate), endDate: new Date(form.endDate) })} className="flex-1 btn-admin-primary justify-center">Create</button>
+              <button onClick={() => createMutation.mutate({ ...form, startDate: form.startDate, endDate: form.endDate })} disabled={!form.code.trim() || createMutation.isPending} className="flex-1 btn-admin-primary justify-center">{createMutation.isPending ? 'Creating...' : 'Create'}</button>
             </div>
           </div>
         </div>

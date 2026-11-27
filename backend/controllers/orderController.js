@@ -1,5 +1,6 @@
 const db   = require('../models/db');
 const { v4: uuid } = require('uuid');
+const { logAudit } = require('../utils/audit');
 
 const orderNum = () => `MB${Date.now()}${Math.random().toString(36).substring(2,5).toUpperCase()}`;
 
@@ -110,22 +111,70 @@ exports.verifyPayment = async (req, res) => {
   res.json({ success: true, message: 'Payment verified' });
 };
 
-// Admin: GET /orders/admin/all
+const ORDER_STATUSES = ['PENDING','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY','DELIVERED','CANCELLED','RETURN_REQUESTED','RETURNED','REFUNDED'];
+
+// Admin: GET /orders/admin/all?page&limit&status&search
 exports.adminAll = async (req, res) => {
-  const { page = 1, limit = 20, status } = req.query;
-  const offset = (parseInt(page) - 1) * parseInt(limit);
+  const page  = Math.max(parseInt(req.query.page) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), 5000);
+  const { status, search } = req.query;
   let where = '1=1';
   const params = [];
-  if (status) { where += ' AND o.status = ?'; params.push(status); }
-  const [[{ total }]] = await db.query(`SELECT COUNT(*) as total FROM orders o WHERE ${where}`, params);
-  const [orders] = await db.query(`SELECT o.*, u.firstName, u.lastName, u.email FROM orders o JOIN users u ON u.id = o.userId WHERE ${where} ORDER BY o.createdAt DESC LIMIT ? OFFSET ?`, [...params, parseInt(limit), offset]);
-  res.json({ success: true, data: orders, meta: { total, page: parseInt(page), totalPages: Math.ceil(total / parseInt(limit)) } });
+  if (status && ORDER_STATUSES.includes(status)) { where += ' AND o.status = ?'; params.push(status); }
+  if (search) {
+    const s = `%${search}%`;
+    where += " AND (o.orderNumber LIKE ? OR u.email LIKE ? OR u.firstName LIKE ? OR u.lastName LIKE ? OR CONCAT(u.firstName, ' ', u.lastName) LIKE ?)";
+    params.push(s, s, s, s, s);
+  }
+  const [[{ total }]] = await db.query(`SELECT COUNT(*) as total FROM orders o JOIN users u ON u.id = o.userId WHERE ${where}`, params);
+  const [rows] = await db.query(
+    `SELECT o.*, u.firstName, u.lastName, u.email,
+            (SELECT COUNT(*) FROM order_items oi WHERE oi.orderId = o.id) as itemCount
+     FROM orders o JOIN users u ON u.id = o.userId
+     WHERE ${where} ORDER BY o.createdAt DESC LIMIT ? OFFSET ?`,
+    [...params, limit, (page - 1) * limit]
+  );
+  const orders = rows.map(o => ({ ...o, itemCount: Number(o.itemCount), user: { firstName: o.firstName, lastName: o.lastName, email: o.email } }));
+  res.json({ success: true, data: orders, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } });
 };
 
-// PATCH /orders/admin/:id/status
+// Admin: GET /orders/admin/:id
+exports.adminDetail = async (req, res) => {
+  const [rows] = await db.query(
+    `SELECT o.*, u.firstName, u.lastName, u.email, u.phone FROM orders o JOIN users u ON u.id = o.userId WHERE o.id = ?`,
+    [req.params.id]
+  );
+  if (!rows.length) return res.status(404).json({ success: false, message: 'Order not found' });
+  const o = rows[0];
+  const [items]    = await db.query('SELECT * FROM order_items WHERE orderId = ? ORDER BY createdAt ASC', [o.id]);
+  const [timeline] = await db.query('SELECT id, status, message, createdAt FROM order_timelines WHERE orderId = ? ORDER BY createdAt ASC', [o.id]);
+  let address = null;
+  if (o.addressId) {
+    const [a] = await db.query('SELECT * FROM addresses WHERE id = ?', [o.addressId]);
+    address = a[0] || null;
+  }
+  res.json({
+    success: true,
+    data: { ...o, user: { firstName: o.firstName, lastName: o.lastName, email: o.email, phone: o.phone }, items, timeline, address },
+  });
+};
+
+// PATCH /orders/admin/:id/status   body: { status, message? }
 exports.updateStatus = async (req, res) => {
-  const { status } = req.body;
-  await db.query('UPDATE orders SET status = ?, updatedAt = NOW() WHERE id = ?', [status, req.params.id]);
-  await db.query('INSERT INTO order_timelines (id, orderId, status, message, createdAt) VALUES (?,?,?,?,NOW())', [uuid(), req.params.id, status, `Status updated to ${status}`]);
+  const { status, message } = req.body;
+  if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ success: false, message: 'Invalid order status' });
+  const [rows] = await db.query('SELECT id, status FROM orders WHERE id = ?', [req.params.id]);
+  if (!rows.length) return res.status(404).json({ success: false, message: 'Order not found' });
+
+  await db.query(
+    `UPDATE orders SET status = ?, updatedAt = NOW(),
+       deliveredAt = IF(? = 'DELIVERED', NOW(), deliveredAt),
+       cancelledAt = IF(? = 'CANCELLED', NOW(), cancelledAt)
+     WHERE id = ?`,
+    [status, status, status, req.params.id]
+  );
+  const text = (typeof message === 'string' && message.trim()) ? message.trim().slice(0, 500) : `Status updated to ${status.replace(/_/g, ' ')}`;
+  await db.query('INSERT INTO order_timelines (id, orderId, status, message, createdBy, createdAt) VALUES (?,?,?,?,?,NOW())', [uuid(), req.params.id, status, text, req.user.id]);
+  await logAudit(req, 'UPDATE', 'order', req.params.id, `Order status ${rows[0].status} -> ${status}`);
   res.json({ success: true, message: 'Status updated' });
 };

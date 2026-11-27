@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
 import { Plus, Search, Edit2, Trash2, Check } from 'lucide-react';
@@ -8,19 +8,20 @@ import DataTable from '../../components/shared/DataTable';
 import toast from 'react-hot-toast';
 
 const STATUS_STYLES: Record<string, string> = {
-  ACTIVE: 'badge-active', DRAFT: 'badge-inactive',
+  ACTIVE: 'badge-active', DRAFT: 'badge-inactive', INACTIVE: 'badge-inactive',
   PENDING_APPROVAL: 'badge-pending', ARCHIVED: 'badge-error',
 };
 
 export default function ProductsPage() {
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(searchParams.get('search') || '');
   const [status, setStatus] = useState('');
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin', 'products', page, search, status],
-    queryFn: () => adminApiClient.get('/products', { params: { page, limit: 20, search, status: status || undefined } }),
+    queryFn: () => adminApiClient.get('/products', { params: { page, limit: 20, search: search || undefined, status: status || 'ALL' } }),
   });
 
   const products = data?.data?.products || data?.data?.data?.products || [];
@@ -28,11 +29,13 @@ export default function ProductsPage() {
 
   const approveMutation = useMutation({
     mutationFn: (id: string) => adminApiClient.patch(`/products/${id}/approve`),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin', 'products'] }); toast.success('Product approved'); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin', 'products'] }); qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] }); toast.success('Product approved'); },
+    onError: (e: any) => toast.error(e.response?.data?.message || 'Could not approve the product'),
   });
   const deleteMutation = useMutation({
     mutationFn: (id: string) => adminApiClient.delete(`/products/${id}`),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin', 'products'] }); toast.success('Deleted'); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin', 'products'] }); qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] }); toast.success('Product deleted'); },
+    onError: (e: any) => toast.error(e.response?.data?.message || 'Could not delete the product'),
   });
 
   const columns: ColumnDef<any>[] = [
@@ -83,7 +86,7 @@ export default function ProductsPage() {
       header: 'Actions', id: 'actions',
       cell: ({ row }) => (
         <div className="flex items-center gap-1">
-          <Link to={`/admin/products/${row.original.id}/edit`} className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded">
+          <Link to={`/admin/products/${row.original.id}/edit`} className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="Edit" aria-label="Edit product">
             <Edit2 className="w-3.5 h-3.5" />
           </Link>
           {row.original.status === 'PENDING_APPROVAL' && (
@@ -91,7 +94,7 @@ export default function ProductsPage() {
               <Check className="w-3.5 h-3.5" />
             </button>
           )}
-          <button onClick={() => { if (confirm('Delete?')) deleteMutation.mutate(row.original.id); }} className="p-1.5 text-slate-500 hover:text-red-500 hover:bg-red-50 rounded">
+          <button onClick={() => { if (confirm(`Delete "${row.original.name}"?`)) deleteMutation.mutate(row.original.id); }} className="p-1.5 text-slate-500 hover:text-red-500 hover:bg-red-50 rounded" title="Delete" aria-label="Delete product">
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -112,7 +115,7 @@ export default function ProductsPage() {
         </div>
         <select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} className="admin-input w-auto">
           <option value="">All Status</option>
-          {['ACTIVE','DRAFT','PENDING_APPROVAL','ARCHIVED'].map(s => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
+          {['ACTIVE','DRAFT','PENDING_APPROVAL','INACTIVE','ARCHIVED'].map(s => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
         </select>
       </div>
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">

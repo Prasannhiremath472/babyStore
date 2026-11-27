@@ -17,8 +17,8 @@ export default function ReviewsPage() {
   const reviews = data?.data?.data || [];
   const meta    = data?.data?.meta;
 
-  const approveMutation = useMutation({ mutationFn: (id: string) => adminApiClient.patch(`/reviews/admin/${id}/approve`), onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin','reviews'] }); toast.success('Approved'); } });
-  const rejectMutation  = useMutation({ mutationFn: (id: string) => adminApiClient.patch(`/reviews/admin/${id}/reject`),  onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin','reviews'] }); toast.success('Rejected'); } });
+  const approveMutation = useMutation({ mutationFn: (id: string) => adminApiClient.patch(`/reviews/admin/${id}/approve`), onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin','reviews'] }); toast.success('Review approved'); }, onError: (e: any) => toast.error(e.response?.data?.message || 'Failed') });
+  const rejectMutation  = useMutation({ mutationFn: (id: string) => adminApiClient.patch(`/reviews/admin/${id}/reject`),  onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin','reviews'] }); toast.success('Review rejected'); }, onError: (e: any) => toast.error(e.response?.data?.message || 'Failed') });
 
   const columns: ColumnDef<any>[] = [
     {
@@ -39,7 +39,7 @@ export default function ReviewsPage() {
         </div>
       ),
     },
-    { header: 'Review', id: 'review', cell: ({ row }) => <p className="text-xs text-slate-500 max-w-xs truncate">{row.original.body}</p> },
+    { header: 'Review', id: 'review', cell: ({ row }) => <div className="max-w-xs">{row.original.title && <p className="text-xs font-semibold text-slate-700 truncate">{row.original.title}</p>}<p className="text-xs text-slate-500 line-clamp-2">{row.original.body || <span className="italic text-slate-300">No text</span>}</p></div> },
     { header: 'Verified', accessorKey: 'isVerifiedPurchase', cell: ({ getValue }) => getValue() ? <span className="text-xs text-emerald-600 font-medium">✓ Verified</span> : <span className="text-xs text-slate-400">Unverified</span> },
     { header: 'Date', accessorKey: 'createdAt', cell: ({ getValue }) => <span className="text-xs text-slate-500">{new Date(getValue() as string).toLocaleDateString('en-IN')}</span> },
     {
@@ -56,7 +56,7 @@ export default function ReviewsPage() {
   return (
     <div>
       <div className="section-header">
-        <div><h1 className="section-title">Reviews Moderation</h1><p className="section-subtitle">Approve or reject customer reviews</p></div>
+        <div><h1 className="section-title">Reviews Moderation</h1><p className="section-subtitle">{meta ? `${meta.total} awaiting moderation` : 'Approve or reject customer reviews'}</p></div>
       </div>
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
         <DataTable data={reviews} columns={columns} isLoading={isLoading} pagination={meta ? { page, limit: 20, total: meta.total, onPageChange: setPage } : undefined} />

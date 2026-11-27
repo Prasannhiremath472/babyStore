@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { IndianRupee, ShoppingBag, Users, Package, Clock, CheckCircle, TruckIcon, XCircle, ArrowUpRight } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { downloadCsv, stamp } from '../../utils/csv';
 import { adminApiClient } from '../../../services/api/adminClient';
 import KPICard from '../../components/shared/KPICard';
 
@@ -28,7 +30,7 @@ export default function DashboardPage() {
   });
 
   const stats = data?.data?.data;
-  const recentOrders = recentOrdersData?.data?.data?.orders || [];
+  const recentOrders = recentOrdersData?.data?.data || [];
   const revenueChartData = stats?.revenueByDay || [];
   const orderStatusData = (stats?.orders?.byStatus || []).map((s: any) => ({
     name: STATUS_CONFIG[s.status]?.label || s.status,
@@ -36,14 +38,29 @@ export default function DashboardPage() {
     color: STATUS_CONFIG[s.status]?.color || '#94a3b8',
   }));
 
+  const exportSummary = () => {
+    const rows = [
+      { Metric: 'Total revenue (INR)', Value: stats?.revenue?.total ?? 0 },
+      { Metric: 'Revenue this month (INR)', Value: stats?.revenue?.thisMonth ?? 0 },
+      { Metric: 'Total orders', Value: stats?.orders?.total ?? 0 },
+      { Metric: "Today's orders", Value: stats?.orders?.today ?? 0 },
+      { Metric: 'Pending orders', Value: stats?.orders?.pending ?? 0 },
+      { Metric: 'Customers', Value: stats?.customers?.total ?? 0 },
+      { Metric: 'Active products', Value: stats?.products?.total ?? 0 },
+      { Metric: 'Low stock items', Value: stats?.products?.lowStock ?? 0 },
+    ];
+    downloadCsv(`dashboard-summary-${stamp()}.csv`, rows);
+    toast.success('Dashboard summary downloaded');
+  };
+
   return (
     <div>
       <div className="section-header">
         <div>
           <h1 className="section-title">Dashboard</h1>
-          <p className="section-subtitle">Welcome back! Here's what's happening with LittleNest.</p>
+          <p className="section-subtitle">Welcome back! Here&apos;s what&apos;s happening with My Baby.</p>
         </div>
-        <button className="btn-admin-primary text-xs"><ArrowUpRight className="w-3.5 h-3.5" /> Export</button>
+        <button onClick={exportSummary} disabled={isLoading} className="btn-admin-primary text-xs"><ArrowUpRight className="w-3.5 h-3.5" /> Export</button>
       </div>
 
       {/* KPIs */}
@@ -146,7 +163,7 @@ export default function DashboardPage() {
                       <div className="text-sm font-medium">{order.user?.firstName} {order.user?.lastName}</div>
                       <div className="text-xs text-slate-400">{order.user?.email}</div>
                     </td>
-                    <td className="text-sm text-slate-500">{order.items?.length} items</td>
+                    <td className="text-sm text-slate-500">{order.itemCount ?? 0} {order.itemCount === 1 ? 'item' : 'items'}</td>
                     <td className="font-bold text-slate-800 text-sm">₹{Number(order.totalAmount).toLocaleString('en-IN')}</td>
                     <td>
                       <span className={`status-badge ${sc?.color === '#10b981' ? 'badge-active' : sc?.color === '#ef4444' ? 'badge-error' : sc?.color === '#f59e0b' ? 'badge-pending' : 'badge-info'}`}>

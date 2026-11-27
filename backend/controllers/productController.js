@@ -1,5 +1,6 @@
 const db   = require('../models/db');
 const { v4: uuid } = require('uuid');
+const { logAudit } = require('../utils/audit');
 
 // GET /products
 exports.list = async (req, res) => {
@@ -11,8 +12,9 @@ exports.list = async (req, res) => {
 
   const offset = (parseInt(page) - 1) * parseInt(limit);
   const params = [];
-  let where = 'p.status = ? AND p.deletedAt IS NULL';
-  params.push(status);
+  // status=ALL lists every non-deleted product (admin); the storefront default stays ACTIVE
+  let where = 'p.deletedAt IS NULL';
+  if (status !== 'ALL') { where += ' AND p.status = ?'; params.push(status); }
 
   if (categoryId) {
     // resolve slug → id
@@ -180,7 +182,14 @@ exports.getBySlug = async (req, res) => {
 exports.getById = async (req, res) => {
   const [rows] = await db.query('SELECT * FROM products WHERE id = ? AND deletedAt IS NULL', [req.params.id]);
   if (!rows.length) return res.status(404).json({ success: false, message: 'Product not found' });
-  res.json({ success: true, data: rows[0] });
+  const p = rows[0];
+  const [variants] = await db.query(
+    'SELECT pv.id, pv.name, pv.sku, pv.price, pv.comparePrice, pv.isDefault, pv.attributes, COALESCE(inv.quantity, 0) as stock FROM product_variants pv LEFT JOIN inventory inv ON inv.variantId = pv.id WHERE pv.productId = ? AND pv.isActive = 1 ORDER BY pv.isDefault DESC, pv.createdAt ASC',
+    [p.id]
+  );
+  const [images] = await db.query('SELECT id, url, altText, isPrimary FROM product_images WHERE productId = ? ORDER BY sortOrder', [p.id]);
+  const [cats]   = await db.query('SELECT categoryId, isPrimary FROM product_categories WHERE productId = ?', [p.id]);
+  res.json({ success: true, data: { ...p, variants, images, categoryIds: cats.map(c => c.categoryId) } });
 };
 
 // POST /products (admin)
@@ -212,22 +221,74 @@ exports.create = async (req, res) => {
       await db.query('INSERT INTO inventory (id, variantId, quantity, reservedQuantity, lowStockAlert, updatedAt) VALUES (?,?,?,0,10,NOW())', [uuid(), vid, Number(v.stock ?? v.initialStock) || 0]);
     }
   }
+  await logAudit(req, 'CREATE', 'product', id, `Created product "${name}"`);
   res.status(201).json({ success: true, message: 'Product created', data: { id } });
 };
 
-// PUT /products/:id (admin)
+// PUT /products/:id (admin) - only the fields that are sent are changed
 exports.update = async (req, res) => {
-  const { name, description, shortDescription, brandId, status, isFeatured, isBestseller, isNew, tags, ageGroup } = req.body;
+  const [rows] = await db.query('SELECT id, name FROM products WHERE id = ? AND deletedAt IS NULL', [req.params.id]);
+  if (!rows.length) return res.status(404).json({ success: false, message: 'Product not found' });
+  const b = req.body;
+  const STATUSES = ['DRAFT', 'PENDING_APPROVAL', 'ACTIVE', 'INACTIVE', 'ARCHIVED'];
+  if (b.status !== undefined && !STATUSES.includes(b.status)) return res.status(400).json({ success: false, message: 'Invalid status' });
+  if (b.name !== undefined && !String(b.name).trim()) return res.status(400).json({ success: false, message: 'Product name is required' });
+  const flag = (v) => (v === undefined ? null : (v ? 1 : 0));
   await db.query(
-    'UPDATE products SET name=?, description=?, shortDescription=?, brandId=?, status=?, isFeatured=?, isBestseller=?, isNew=?, tags=?, ageGroup=?, updatedAt=NOW() WHERE id=?',
-    [name, description, shortDescription, brandId, status, isFeatured ? 1 : 0, isBestseller ? 1 : 0, isNew ? 1 : 0, JSON.stringify(tags || []), ageGroup, req.params.id]
+    `UPDATE products SET name = COALESCE(?, name), description = COALESCE(?, description), shortDescription = COALESCE(?, shortDescription),
+       brandId = COALESCE(?, brandId), status = COALESCE(?, status), isFeatured = COALESCE(?, isFeatured),
+       isBestseller = COALESCE(?, isBestseller), isNew = COALESCE(?, isNew), tags = COALESCE(?, tags),
+       ageGroup = COALESCE(?, ageGroup), updatedAt = NOW() WHERE id = ?`,
+    [b.name ? String(b.name).trim() : null, b.description ?? null, b.shortDescription ?? null, b.brandId || null, b.status ?? null,
+     flag(b.isFeatured), flag(b.isBestseller), flag(b.isNew), Array.isArray(b.tags) ? JSON.stringify(b.tags) : null,
+     b.ageGroup ?? null, req.params.id]
   );
+
+  // Replace category links when a list is sent
+  if (Array.isArray(b.categoryIds)) {
+    await db.query('DELETE FROM product_categories WHERE productId = ?', [req.params.id]);
+    for (const catId of b.categoryIds.filter(Boolean)) {
+      await db.query('INSERT INTO product_categories (productId, categoryId, isPrimary) VALUES (?,?,?)', [req.params.id, catId, catId === b.primaryCategoryId ? 1 : 0]);
+    }
+  }
+
+  // Update existing variants (price, name, sku, stock) and add new ones
+  if (Array.isArray(b.variants)) {
+    for (const v of b.variants) {
+      if (v.id) {
+        await db.query(
+          'UPDATE product_variants SET name = COALESCE(?, name), sku = COALESCE(?, sku), price = COALESCE(?, price), comparePrice = ?, updatedAt = NOW() WHERE id = ? AND productId = ?',
+          [v.name ?? null, v.sku ?? null, v.price ?? null, v.comparePrice || null, v.id, req.params.id]
+        );
+        if (v.stock !== undefined && Number.isInteger(Number(v.stock)) && Number(v.stock) >= 0) {
+          await db.query('UPDATE inventory SET quantity = ?, updatedAt = NOW() WHERE variantId = ?', [Number(v.stock), v.id]);
+        }
+      } else if (v.name && v.sku) {
+        const vid = uuid();
+        await db.query('INSERT INTO product_variants (id, productId, name, sku, price, comparePrice, isDefault, isActive, attributes, createdAt, updatedAt) VALUES (?,?,?,?,?,?,0,1,?,NOW(),NOW())', [vid, req.params.id, v.name, v.sku, v.price || 0, v.comparePrice || null, JSON.stringify(v.attributes || {})]);
+        await db.query('INSERT INTO inventory (id, variantId, quantity, reservedQuantity, lowStockAlert, updatedAt) VALUES (?,?,?,0,10,NOW())', [uuid(), vid, Number(v.stock ?? v.initialStock) || 0]);
+      }
+    }
+  }
+  await logAudit(req, 'UPDATE', 'product', req.params.id, `Updated product "${b.name || rows[0].name}"`);
   res.json({ success: true, message: 'Product updated' });
+};
+
+// PATCH /products/:id/approve (admin)
+exports.approve = async (req, res) => {
+  const [rows] = await db.query('SELECT name FROM products WHERE id = ? AND deletedAt IS NULL', [req.params.id]);
+  if (!rows.length) return res.status(404).json({ success: false, message: 'Product not found' });
+  await db.query("UPDATE products SET status = 'ACTIVE', updatedAt = NOW() WHERE id = ?", [req.params.id]);
+  await logAudit(req, 'APPROVE', 'product', req.params.id, `Approved product "${rows[0].name}"`);
+  res.json({ success: true, message: 'Product approved' });
 };
 
 // DELETE /products/:id (admin)
 exports.remove = async (req, res) => {
+  const [rows] = await db.query('SELECT name FROM products WHERE id = ? AND deletedAt IS NULL', [req.params.id]);
+  if (!rows.length) return res.status(404).json({ success: false, message: 'Product not found' });
   await db.query('UPDATE products SET deletedAt = NOW() WHERE id = ?', [req.params.id]);
+  await logAudit(req, 'DELETE', 'product', req.params.id, `Deleted product "${rows[0].name}"`);
   res.json({ success: true, message: 'Product deleted' });
 };
 

@@ -15,7 +15,13 @@ export default function OrderDetailPage() {
 
   const updateMutation = useMutation({
     mutationFn: ({ status, message }: any) => adminApiClient.patch(`/orders/admin/${id}/status`, { status, message }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin', 'order', id] }); toast.success('Order updated'); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'order', id] });
+      qc.invalidateQueries({ queryKey: ['admin', 'orders'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+      toast.success('Order updated');
+    },
+    onError: (e: any) => toast.error(e.response?.data?.message || 'Could not update the order'),
   });
 
   const order = data?.data?.data;
@@ -33,9 +39,9 @@ export default function OrderDetailPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          <button className="btn-admin-secondary text-xs"><Printer className="w-3.5 h-3.5" /> Invoice</button>
-          <select value={order.status} onChange={e => updateMutation.mutate({ status: e.target.value, message: `Updated to ${e.target.value}` })} className="btn-admin-primary text-xs border-0 cursor-pointer">
-            {['PENDING','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY','DELIVERED','CANCELLED'].map(s => <option key={s} value={s} className="bg-slate-800">{s.replace(/_/g, ' ')}</option>)}
+          <button onClick={() => window.print()} className="btn-admin-secondary text-xs print:hidden"><Printer className="w-3.5 h-3.5" /> Print</button>
+          <select value={order.status} onChange={e => updateMutation.mutate({ status: e.target.value, message: `Updated to ${e.target.value}` })} className="btn-admin-primary text-xs border-0 cursor-pointer print:hidden" aria-label="Order status">
+            {['PENDING','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY','DELIVERED','CANCELLED','RETURN_REQUESTED','RETURNED','REFUNDED'].map(s => <option key={s} value={s} className="bg-slate-800">{s.replace(/_/g, ' ')}</option>)}
           </select>
         </div>
       </div>
@@ -83,12 +89,14 @@ export default function OrderDetailPage() {
             <h3 className="font-semibold mb-3">Customer</h3>
             <p className="font-medium">{order.user?.firstName} {order.user?.lastName}</p>
             <p className="text-sm text-slate-500">{order.user?.email}</p>
+            {order.user?.phone && <p className="text-sm text-slate-500">{order.user.phone}</p>}
           </div>
           {order.address && (
             <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
               <h3 className="font-semibold mb-3 flex items-center gap-2"><MapPin className="w-4 h-4 text-indigo-500" /> Address</h3>
               <p className="text-sm">{order.address.firstName} {order.address.lastName}</p>
-              <p className="text-sm text-slate-500">{order.address.addressLine1}, {order.address.city} - {order.address.pincode}</p>
+              <p className="text-sm text-slate-500">{[order.address.addressLine1, order.address.addressLine2, order.address.city, order.address.state].filter(Boolean).join(', ')} - {order.address.pincode}</p>
+              {order.address.phone && <p className="text-sm text-slate-500">{order.address.phone}</p>}
             </div>
           )}
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">

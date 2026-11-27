@@ -7,6 +7,7 @@ router.post('/verify-payment',      authenticate, ctrl.verifyPayment);
 router.get('/my-orders',            authenticate, ctrl.myOrders);
 router.get('/my-orders/:id',        authenticate, ctrl.myOrderDetail);
 router.get('/admin/all',            authenticate, isAdmin, ctrl.adminAll);
+router.get('/admin/:id',            authenticate, isAdmin, ctrl.adminDetail);
 router.patch('/admin/:id/status',   authenticate, isAdmin, ctrl.updateStatus);
 
 module.exports = router;

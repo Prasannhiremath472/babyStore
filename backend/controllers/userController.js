@@ -1,5 +1,6 @@
 const db   = require('../models/db');
 const { v4: uuid } = require('uuid');
+const { logAudit } = require('../utils/audit');
 
 // GET /users/addresses
 exports.getAddresses = async (req, res) => {
@@ -61,12 +62,35 @@ exports.updateProfile = async (req, res) => {
 
 // Admin: GET /users/admin/all
 exports.adminAll = async (req, res) => {
-  const { page = 1, limit = 20, search } = req.query;
-  const offset = (parseInt(page) - 1) * parseInt(limit);
-  let where = "role = 'CUSTOMER' AND deletedAt IS NULL";
+  const page  = Math.max(parseInt(req.query.page) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), 5000);
+  const { search } = req.query;
+  let where = "u.role = 'CUSTOMER' AND u.deletedAt IS NULL";
   const params = [];
-  if (search) { where += ' AND (email LIKE ? OR firstName LIKE ? OR phone LIKE ?)'; const s = `%${search}%`; params.push(s, s, s); }
-  const [[{ total }]] = await db.query(`SELECT COUNT(*) as total FROM users WHERE ${where}`, params);
-  const [users] = await db.query(`SELECT id, firstName, lastName, email, phone, status, loyaltyPoints, createdAt FROM users WHERE ${where} ORDER BY createdAt DESC LIMIT ? OFFSET ?`, [...params, parseInt(limit), offset]);
-  res.json({ success: true, data: users, meta: { total, page: parseInt(page), totalPages: Math.ceil(total / parseInt(limit)) } });
+  if (search) { where += ' AND (u.email LIKE ? OR u.firstName LIKE ? OR u.lastName LIKE ? OR u.phone LIKE ?)'; const q = `%${search}%`; params.push(q, q, q, q); }
+  const [[{ total }]] = await db.query(`SELECT COUNT(*) as total FROM users u WHERE ${where}`, params);
+  const [users] = await db.query(
+    `SELECT u.id, u.firstName, u.lastName, u.email, u.phone, u.status, u.loyaltyPoints, u.createdAt,
+            (SELECT COUNT(*) FROM orders o WHERE o.userId = u.id) as orderCount,
+            (SELECT w.balance FROM wallets w WHERE w.userId = u.id LIMIT 1) as walletBalance
+     FROM users u WHERE ${where} ORDER BY u.createdAt DESC LIMIT ? OFFSET ?`,
+    [...params, limit, (page - 1) * limit]
+  );
+  res.json({
+    success: true,
+    data: users.map(u => ({ ...u, orderCount: Number(u.orderCount), walletBalance: Number(u.walletBalance || 0) })),
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  });
 };
+
+// PATCH /users/admin/:id/block  and  /unblock  (customers only - admins can't be blocked here)
+const setUserStatus = (status, action) => async (req, res) => {
+  const [rows] = await db.query("SELECT id, role, email FROM users WHERE id = ? AND deletedAt IS NULL", [req.params.id]);
+  if (!rows.length) return res.status(404).json({ success: false, message: 'Customer not found' });
+  if (rows[0].role !== 'CUSTOMER') return res.status(403).json({ success: false, message: 'Only customer accounts can be blocked or unblocked here' });
+  await db.query('UPDATE users SET status = ?, updatedAt = NOW() WHERE id = ?', [status, req.params.id]);
+  await logAudit(req, action, 'user', req.params.id, `${action === 'BLOCK' ? 'Blocked' : 'Unblocked'} customer ${rows[0].email}`);
+  res.json({ success: true, message: action === 'BLOCK' ? 'Customer blocked' : 'Customer unblocked' });
+};
+exports.blockUser   = setUserStatus('BANNED', 'BLOCK');
+exports.unblockUser = setUserStatus('ACTIVE', 'UNBLOCK');

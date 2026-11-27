@@ -44,6 +44,10 @@ const adminAuthSlice = createSlice({
       state.token = null;
       state.isAuthenticated = false;
       localStorage.removeItem('adminToken');
+      localStorage.removeItem('adminRefreshToken');
+    },
+    setAdminUser(state, action: PayloadAction<AdminUser>) {
+      state.user = action.payload;
     },
   },
   extraReducers: (b) => {
@@ -54,10 +58,11 @@ const adminAuthSlice = createSlice({
       s.token = a.payload.accessToken;
       s.isAuthenticated = true;
       localStorage.setItem('adminToken', a.payload.accessToken);
+      if (a.payload.refreshToken) localStorage.setItem('adminRefreshToken', a.payload.refreshToken);
     });
     b.addCase(loginAdmin.rejected, (s) => { s.isLoading = false; });
   },
 });
 
-export const { adminLogout } = adminAuthSlice.actions;
+export const { adminLogout, setAdminUser } = adminAuthSlice.actions;
 export default adminAuthSlice.reducer;

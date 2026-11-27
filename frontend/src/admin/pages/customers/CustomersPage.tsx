@@ -16,11 +16,13 @@ export default function CustomersPage() {
     queryFn: () => adminApiClient.get('/users/admin/all', { params: { page, limit: 20, search } }),
   });
 
-  const customers = data?.data?.data?.users || [];
+  const customers = data?.data?.data || [];
   const total     = data?.data?.meta?.total  || 0;
 
-  const blockMutation   = useMutation({ mutationFn: (id: string) => adminApiClient.patch(`/users/admin/${id}/block`),   onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin','customers'] }); toast.success('Blocked');   } });
-  const unblockMutation = useMutation({ mutationFn: (id: string) => adminApiClient.patch(`/users/admin/${id}/unblock`), onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin','customers'] }); toast.success('Unblocked'); } });
+  const onDone = (msg: string) => () => { qc.invalidateQueries({ queryKey: ['admin', 'customers'] }); qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] }); toast.success(msg); };
+  const onFail = (e: any) => toast.error(e.response?.data?.message || 'Action failed');
+  const blockMutation   = useMutation({ mutationFn: (id: string) => adminApiClient.patch(`/users/admin/${id}/block`),   onSuccess: onDone('Customer blocked'),   onError: onFail });
+  const unblockMutation = useMutation({ mutationFn: (id: string) => adminApiClient.patch(`/users/admin/${id}/unblock`), onSuccess: onDone('Customer unblocked'), onError: onFail });
 
   const columns: ColumnDef<any>[] = [
     {
@@ -28,7 +30,7 @@ export default function CustomersPage() {
       cell: ({ row }) => (
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center text-xs font-bold shrink-0">
-            {row.original.firstName[0]}{row.original.lastName[0]}
+            {(row.original.firstName?.[0] || '') + (row.original.lastName?.[0] || '')}
           </div>
           <div>
             <div className="font-medium text-sm">{row.original.firstName} {row.original.lastName}</div>
@@ -38,8 +40,8 @@ export default function CustomersPage() {
       ),
     },
     { header: 'Phone',  accessorKey: 'phone',  cell: ({ getValue }) => getValue() || '—' },
-    { header: 'Orders', id: 'orders', cell: ({ row }) => <span className="font-semibold">{row.original._count?.orders || 0}</span> },
-    { header: 'Wallet', id: 'wallet', cell: ({ row }) => `₹${Number(row.original.wallet?.balance || 0).toLocaleString('en-IN')}` },
+    { header: 'Orders', id: 'orders', cell: ({ row }) => <span className="font-semibold">{row.original.orderCount || 0}</span> },
+    { header: 'Wallet', id: 'wallet', cell: ({ row }) => `₹${Number(row.original.walletBalance || 0).toLocaleString('en-IN')}` },
     {
       header: 'Status', accessorKey: 'status',
       cell: ({ getValue }) => (

@@ -14,7 +14,7 @@ export default function AnalyticsPage() {
   });
   const { data: revenueData } = useQuery({
     queryKey: ['admin','analytics','revenue', period],
-    queryFn: () => adminApiClient.get('/analytics/revenue', { params: { groupBy: 'day' } }),
+    queryFn: () => adminApiClient.get('/analytics/revenue', { params: { groupBy: 'day', days: parseInt(period) } }),
   });
 
   const stats        = dashData?.data?.data;
@@ -24,7 +24,7 @@ export default function AnalyticsPage() {
     <div>
       <div className="section-header">
         <div><h1 className="section-title">Analytics</h1><p className="section-subtitle">Business performance insights</p></div>
-        <select value={period} onChange={e => setPeriod(e.target.value)} className="admin-input w-auto">
+        <select value={period} onChange={e => setPeriod(e.target.value)} className="admin-input w-auto" aria-label="Period">
           <option value="7d">Last 7 days</option>
           <option value="30d">Last 30 days</option>
           <option value="90d">Last 90 days</option>
@@ -41,8 +41,9 @@ export default function AnalyticsPage() {
       <div className="grid lg:grid-cols-2 gap-6 mb-6">
         <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
           <h3 className="font-bold text-slate-900 mb-1">Revenue Trend</h3>
-          <p className="text-xs text-slate-500 mb-5">Daily revenue over time</p>
-          <ResponsiveContainer width="100%" height={250}>
+          <p className="text-xs text-slate-500 mb-5">Daily revenue, {period === '7d' ? 'last 7 days' : period === '90d' ? 'last 90 days' : 'last 30 days'}</p>
+          {revenueChart.length === 0 && <div className="h-[250px] flex items-center justify-center text-slate-400 text-sm">No revenue in this period yet.</div>}
+          {revenueChart.length > 0 && <ResponsiveContainer width="100%" height={250}>
             <AreaChart data={revenueChart}>
               <defs><linearGradient id="areaGrad2" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#6366f1" stopOpacity={0.15} /><stop offset="95%" stopColor="#6366f1" stopOpacity={0} /></linearGradient></defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
@@ -51,12 +52,13 @@ export default function AnalyticsPage() {
               <Tooltip formatter={(v: any) => [`₹${Number(v).toLocaleString('en-IN')}`, 'Revenue']} contentStyle={{ borderRadius: 8, fontSize: 12 }} />
               <Area type="monotone" dataKey="revenue" stroke="#6366f1" strokeWidth={2} fill="url(#areaGrad2)" />
             </AreaChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
           <h3 className="font-bold text-slate-900 mb-1">Orders Volume</h3>
           <p className="text-xs text-slate-500 mb-5">Daily order count</p>
-          <ResponsiveContainer width="100%" height={250}>
+          {revenueChart.length === 0 && <div className="h-[250px] flex items-center justify-center text-slate-400 text-sm">No orders in this period yet.</div>}
+          {revenueChart.length > 0 && <ResponsiveContainer width="100%" height={250}>
             <BarChart data={revenueChart}>
               <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
               <XAxis dataKey="period" tick={{ fontSize: 10 }} />
@@ -64,11 +66,11 @@ export default function AnalyticsPage() {
               <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
               <Bar dataKey="orders" fill="#10b981" radius={[4, 4, 0, 0]} />
             </BarChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
           { label: 'Avg Order Value', value: stats?.revenue?.total && stats?.orders?.total ? `₹${Math.round(stats.revenue.total / stats.orders.total).toLocaleString('en-IN')}` : '₹0', icon: '💰' },
           { label: 'Pending Orders',  value: stats?.orders?.pending || 0,    icon: '⏳' },
