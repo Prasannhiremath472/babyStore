@@ -10,8 +10,20 @@ const { authenticate, isAdmin } = require('../middleware/auth');
 // On Hostinger: backend and frontend are siblings in the same parent directory
 // Structure:  /home/.../backend/   and   /home/.../frontend/public/images/
 // Locally:    d:\babyStore\backend\  and  d:\babyStore\frontend\public\images\
-const FRONTEND_IMAGES_PATH = process.env.FRONTEND_IMAGES_PATH
-  || path.join(__dirname, '..', '..', 'frontend', 'public', 'images');
+// Order: explicit env var → local dev sibling folder → Hostinger frontend docroot
+// (the API and the frontend are separate website folders on Hostinger).
+const resolveImagesPath = () => {
+  const candidates = [
+    process.env.FRONTEND_IMAGES_PATH,
+    path.join(__dirname, '..', '..', 'frontend', 'public', 'images'),
+    path.join(require('os').homedir(), 'domains', 'mybabystore.net', 'public_html', 'images'),
+  ].filter(Boolean);
+  return candidates.find(p => fs.existsSync(p)) || candidates[0];
+};
+const FRONTEND_IMAGES_PATH = resolveImagesPath();
+
+// Only allow simple folder names so a client can't write outside the images directory
+const safeFolder = (f) => (/^[a-z0-9-]{1,40}$/i.test(f || '') ? f : 'products');
 
 // Base URL for the frontend (images served from here)
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
@@ -21,7 +33,7 @@ const ensureDir = (dir) => fs.mkdirSync(dir, { recursive: true });
 // ── Multer storage — saves to frontend/public/images/{folder}/ ─────────────────
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const folder = req.body.folder || 'products';
+    const folder = safeFolder(req.body.folder);
     const dest   = path.join(FRONTEND_IMAGES_PATH, folder);
     ensureDir(dest);
     cb(null, dest);
@@ -45,7 +57,7 @@ const upload = multer({ storage, fileFilter, limits: { fileSize: 5 * 1024 * 1024
 
 // Helper — build public URL from folder + filename
 // Returns: /images/products/filename.jpg  (relative, served by frontend)
-const makeUrl = (folder, filename) => `/images/${folder}/${filename}`;
+const makeUrl = (folder, filename) => `/images/${safeFolder(folder)}/${filename}`;
 
 // ── POST /api/v1/upload/product-image ─────────────────────────────────────────
 // form-data fields: image(file), productId, folder, isPrimary, altText
@@ -141,8 +153,9 @@ router.delete('/product-image/:imageId', authenticate, isAdmin, async (req, res)
 
   // Delete physical file from frontend/public/images/
   try {
-    const filePath = path.join(FRONTEND_IMAGES_PATH, rows[0].url.replace('/images/', ''));
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    const filePath = path.resolve(FRONTEND_IMAGES_PATH, rows[0].url.replace('/images/', ''));
+    // Never delete anything outside the images directory
+    if (filePath.startsWith(path.resolve(FRONTEND_IMAGES_PATH) + path.sep) && fs.existsSync(filePath)) fs.unlinkSync(filePath);
   } catch (e) {
     console.warn('Could not delete file:', e.message);
   }

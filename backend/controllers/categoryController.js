@@ -19,12 +19,17 @@ exports.getBySlug = async (req, res) => {
 };
 
 exports.create = async (req, res) => {
-  const { name, description, icon, parentId, sortOrder, isFeatured } = req.body;
-  const slugVal = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
+  const { description, icon, parentId, sortOrder, isFeatured } = req.body;
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  if (!name) return res.status(400).json({ success: false, message: 'Category name is required' });
+  const slugVal = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (!slugVal) return res.status(400).json({ success: false, message: 'Category name must contain letters or numbers' });
+  const [existing] = await db.query('SELECT id FROM categories WHERE slug = ? AND deletedAt IS NULL', [slugVal]);
+  if (existing.length) return res.status(409).json({ success: false, message: `Category "${name}" already exists` });
   const id = uuid();
   await db.query('INSERT INTO categories (id, name, slug, description, icon, parentId, sortOrder, isFeatured, isActive, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?,?,1,NOW(),NOW())',
     [id, name, slugVal, description || null, icon || null, parentId || null, sortOrder || 0, isFeatured ? 1 : 0]);
-  res.status(201).json({ success: true, data: { id } });
+  res.status(201).json({ success: true, data: { id, name, slug: slugVal } });
 };
 
 exports.update = async (req, res) => {

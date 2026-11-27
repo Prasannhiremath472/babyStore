@@ -185,9 +185,15 @@ exports.getById = async (req, res) => {
 
 // POST /products (admin)
 exports.create = async (req, res) => {
-  const { name, description, shortDescription, brandId, categoryIds, primaryCategoryId, sku, tags, ageGroup, status, isFeatured, isBestseller, isNew, variants } = req.body;
+  const { name, description, shortDescription, brandId, categoryIds, primaryCategoryId, tags, ageGroup, status, isFeatured, isBestseller, isNew, variants } = req.body;
+  // The admin form only sends SKUs per variant, so fall back to the first variant's SKU
+  const sku = req.body.sku || variants?.[0]?.sku;
   if (!name || !sku) return res.status(400).json({ success: false, message: 'name and sku are required' });
-  const slugVal = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
+  const baseSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const [slugTaken] = await db.query('SELECT id FROM products WHERE slug = ?', [baseSlug]);
+  const slugVal = slugTaken.length ? `${baseSlug}-${uuid().slice(0, 6)}` : baseSlug;
+  const [skuTaken] = await db.query('SELECT id FROM products WHERE sku = ?', [sku]);
+  if (skuTaken.length) return res.status(409).json({ success: false, message: `SKU "${sku}" already exists` });
   const id = uuid();
   await db.query(
     'INSERT INTO products (id, name, slug, description, shortDescription, sku, brandId, status, isFeatured, isBestseller, isNew, tags, ageGroup, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())',
@@ -203,7 +209,7 @@ exports.create = async (req, res) => {
       const v = variants[i];
       const vid = uuid();
       await db.query('INSERT INTO product_variants (id, productId, name, sku, price, comparePrice, isDefault, isActive, attributes, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?,1,?,NOW(),NOW())', [vid, id, v.name, v.sku, v.price, v.comparePrice || null, i === 0 ? 1 : 0, JSON.stringify(v.attributes || {})]);
-      await db.query('INSERT INTO inventory (id, variantId, quantity, reservedQuantity, lowStockAlert, updatedAt) VALUES (?,?,?,0,10,NOW())', [uuid(), vid, v.stock || 0]);
+      await db.query('INSERT INTO inventory (id, variantId, quantity, reservedQuantity, lowStockAlert, updatedAt) VALUES (?,?,?,0,10,NOW())', [uuid(), vid, Number(v.stock ?? v.initialStock) || 0]);
     }
   }
   res.status(201).json({ success: true, message: 'Product created', data: { id } });

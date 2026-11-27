@@ -1,14 +1,29 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { useQuery, useMutation } from '@tanstack/react-query';
-import { ArrowLeft, Plus, Trash2, Save } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Plus, Trash2, Save, ImagePlus, X } from 'lucide-react';
 import { adminApiClient } from '../../../services/api/adminClient';
 import toast from 'react-hot-toast';
+
+const MAX_PHOTOS = 10;
+const MAX_PHOTO_MB = 5;
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+interface Photo { file: File; preview: string }
 
 export default function ProductFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const isEdit = !!id;
+
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const photosRef = useRef<Photo[]>([]);
+  photosRef.current = photos;
+  useEffect(() => () => photosRef.current.forEach(p => URL.revokeObjectURL(p.preview)), []);
+
+  const [showNewCat, setShowNewCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
 
   const [form, setForm] = useState({
     name: '', description: '', shortDescription: '', brandId: '',
@@ -47,9 +62,66 @@ export default function ProductFormPage() {
   }, [productData]);
 
   const saveMutation = useMutation({
-    mutationFn: (d: any) => isEdit ? adminApiClient.put(`/products/${id}`, d) : adminApiClient.post('/products', d),
-    onSuccess: () => { toast.success(`Product ${isEdit ? 'updated' : 'created'}!`); navigate('/admin/products'); },
+    mutationFn: async (d: any) => {
+      const res = isEdit ? await adminApiClient.put(`/products/${id}`, d) : await adminApiClient.post('/products', d);
+      const productId = isEdit ? id : res.data?.data?.id;
+      let photosFailed = false;
+      if (photos.length && productId) {
+        // Text fields must come before the files so the server can read them first
+        const fd = new FormData();
+        fd.append('folder', 'products');
+        fd.append('productId', productId);
+        photos.forEach(p => fd.append('images', p.file));
+        try {
+          await adminApiClient.post('/upload/multiple', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
+        } catch { photosFailed = true; }
+      }
+      return { photosFailed };
+    },
+    onSuccess: ({ photosFailed }) => {
+      qc.invalidateQueries({ queryKey: ['admin', 'products'] });
+      if (photosFailed) toast.error('Product saved, but the photos could not be uploaded. Please try uploading them again.');
+      else toast.success(`Product ${isEdit ? 'updated' : 'created'}!`);
+      navigate('/admin/products');
+    },
     onError: (e: any) => toast.error(e.response?.data?.message || 'Failed'),
+  });
+
+  const createCategory = useMutation({
+    mutationFn: (name: string) => adminApiClient.post('/categories', { name }),
+    onSuccess: async (res) => {
+      await qc.invalidateQueries({ queryKey: ['categories'] });
+      setForm(f => ({ ...f, categoryIds: [res.data.data.id] }));
+      setNewCatName('');
+      setShowNewCat(false);
+      toast.success('Category added and selected');
+    },
+    onError: (e: any) => toast.error(e.response?.data?.message || 'Could not add category'),
+  });
+
+  const submitNewCategory = () => {
+    const name = newCatName.trim();
+    if (!name) return toast.error('Enter a category name');
+    createCategory.mutate(name);
+  };
+
+  const addPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = ''; // allow picking the same file again
+    const accepted: Photo[] = [];
+    let skipped = 0;
+    for (const file of picked) {
+      if (!PHOTO_TYPES.includes(file.type) || file.size > MAX_PHOTO_MB * 1024 * 1024) { skipped++; continue; }
+      if (photos.length + accepted.length >= MAX_PHOTOS) { skipped++; continue; }
+      accepted.push({ file, preview: URL.createObjectURL(file) });
+    }
+    if (skipped) toast.error(`${skipped} file(s) skipped. Use JPG, PNG, WebP or GIF under ${MAX_PHOTO_MB}MB, up to ${MAX_PHOTOS} photos.`);
+    if (accepted.length) setPhotos(prev => [...prev, ...accepted]);
+  };
+
+  const removePhoto = (i: number) => setPhotos(prev => {
+    URL.revokeObjectURL(prev[i].preview);
+    return prev.filter((_, idx) => idx !== i);
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -104,6 +176,33 @@ export default function ProductFormPage() {
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <div className="flex items-center justify-between mb-1">
+              <h3 className="font-semibold text-slate-900">Product Photos</h3>
+              <span className="text-xs text-slate-400">{photos.length}/{MAX_PHOTOS}</span>
+            </div>
+            <p className="text-xs text-slate-500 mb-4">The first photo is the main image. JPG, PNG, WebP or GIF, up to {MAX_PHOTO_MB}MB each.</p>
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+              {photos.map((p, i) => (
+                <div key={p.preview} className="relative aspect-square rounded-lg overflow-hidden border border-slate-200 bg-slate-50">
+                  <img src={p.preview} alt={`Photo ${i + 1}`} className="w-full h-full object-cover" />
+                  {i === 0 && <span className="absolute left-1 top-1 text-[10px] font-semibold bg-indigo-600 text-white px-1.5 py-0.5 rounded">Main</span>}
+                  <button type="button" onClick={() => removePhoto(i)} aria-label={`Remove photo ${i + 1}`}
+                    className="absolute right-1 top-1 p-1 bg-white/90 hover:bg-white text-red-500 rounded-full shadow">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+              {photos.length < MAX_PHOTOS && (
+                <label className="aspect-square rounded-lg border-2 border-dashed border-slate-300 hover:border-indigo-400 hover:bg-indigo-50/40 flex flex-col items-center justify-center gap-1 text-slate-500 cursor-pointer text-xs text-center px-1 focus-within:ring-2 focus-within:ring-indigo-500">
+                  <ImagePlus className="w-5 h-5" />
+                  <span>Add photos</span>
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={addPhotos} className="sr-only" />
+                </label>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold text-slate-900">Variants & Pricing</h3>
               <button type="button" onClick={addVariant} className="btn-admin-secondary text-xs py-1.5"><Plus className="w-3.5 h-3.5" /> Add Variant</button>
@@ -146,6 +245,23 @@ export default function ProductFormPage() {
                   <option value="">Select category</option>
                   {categories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
+                {showNewCat ? (
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      autoFocus value={newCatName} onChange={e => setNewCatName(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitNewCategory(); } }}
+                      className="admin-input flex-1 min-w-0" placeholder="New category name" aria-label="New category name"
+                    />
+                    <button type="button" onClick={submitNewCategory} disabled={createCategory.isPending} className="btn-admin-primary text-xs px-3">
+                      {createCategory.isPending ? 'Adding...' : 'Add'}
+                    </button>
+                    <button type="button" onClick={() => { setShowNewCat(false); setNewCatName(''); }} className="btn-admin-secondary text-xs px-3">Cancel</button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setShowNewCat(true)} className="mt-2 text-xs font-medium text-indigo-600 hover:underline inline-flex items-center gap-1">
+                    <Plus className="w-3.5 h-3.5" /> Add new category
+                  </button>
+                )}
               </div>
             </div>
           </div>
