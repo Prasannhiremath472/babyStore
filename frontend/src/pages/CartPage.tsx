@@ -64,7 +64,7 @@ export default function CartPage() {
 
   return (
     <>
-      <Helmet><title>Shopping Cart - LittleNest</title></Helmet>
+      <Helmet><title>Shopping Cart - My Baby</title></Helmet>
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="section-container">
           <h1 className="text-2xl font-display font-bold mb-6">Shopping Cart ({items.length})</h1>

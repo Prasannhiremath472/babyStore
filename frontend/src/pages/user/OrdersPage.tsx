@@ -26,7 +26,7 @@ export default function OrdersPage() {
 
   return (
     <>
-      <Helmet><title>My Orders - LittleNest</title></Helmet>
+      <Helmet><title>My Orders - My Baby</title></Helmet>
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="section-container max-w-4xl">
           <h1 className="text-2xl font-display font-bold mb-6">My Orders</h1>

@@ -29,7 +29,7 @@ export default function LoginPage() {
     <div>
       <div className="mb-8">
         <h2 className="text-3xl font-display font-bold text-foreground">Welcome back!</h2>
-        <p className="text-muted-foreground mt-2">Sign in to your LittleNest account</p>
+        <p className="text-muted-foreground mt-2">Sign in to your My Baby account</p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-5">
@@ -78,20 +78,6 @@ export default function LoginPage() {
         <button type="submit" disabled={isLoading} className="btn-primary w-full py-4 text-base justify-center">
           {isLoading ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" /> : 'Sign In'}
         </button>
-
-        <div className="relative my-6">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-border" />
-          </div>
-          <div className="relative flex justify-center text-sm">
-            <span className="px-4 bg-white text-muted-foreground">Demo Credentials</span>
-          </div>
-        </div>
-
-        <div className="bg-gray-50 rounded-xl p-4 text-sm space-y-1.5">
-          <div className="flex justify-between"><span className="text-muted-foreground">Admin:</span> <code className="text-xs">admin@littlenest.in / Admin@123</code></div>
-          <div className="flex justify-between"><span className="text-muted-foreground">Customer:</span> <code className="text-xs">demo@littlenest.in / Customer@123</code></div>
-        </div>
       </form>
 
       <p className="text-center text-sm text-muted-foreground mt-6">

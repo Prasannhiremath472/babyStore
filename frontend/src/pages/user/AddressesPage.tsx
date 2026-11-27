@@ -25,7 +25,7 @@ export default function AddressesPage() {
 
   return (
     <>
-      <Helmet><title>Addresses - LittleNest</title></Helmet>
+      <Helmet><title>Addresses - My Baby</title></Helmet>
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="section-container max-w-3xl">
           <div className="flex justify-between items-center mb-6">

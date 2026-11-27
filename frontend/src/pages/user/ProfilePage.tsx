@@ -21,7 +21,7 @@ export default function ProfilePage() {
 
   return (
     <>
-      <Helmet><title>Profile Settings - LittleNest</title></Helmet>
+      <Helmet><title>Profile Settings - My Baby</title></Helmet>
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="section-container max-w-lg">
           <h1 className="text-2xl font-display font-bold mb-6">Profile Settings</h1>

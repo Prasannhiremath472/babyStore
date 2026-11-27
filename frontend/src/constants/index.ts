@@ -1,6 +1,6 @@
-export const APP_NAME = 'LittleNest';
+export const APP_NAME = 'My Baby';
 export const APP_TAGLINE = 'Premium Baby & Kids Products';
-export const APP_URL = 'https://littlenest.in';
+export const APP_URL = 'https://mybabystore.net';
 
 export const AGE_GROUPS = [
   '0-3 months',

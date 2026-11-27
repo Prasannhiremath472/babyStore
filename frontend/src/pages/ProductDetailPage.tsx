@@ -91,7 +91,7 @@ export default function ProductDetailPage() {
   return (
     <>
       <Helmet>
-        <title>{product.metaTitle || `${product.name} - LittleNest`}</title>
+        <title>{product.metaTitle || `${product.name} - My Baby`}</title>
         <meta name="description" content={product.metaDesc || product.shortDescription || ''} />
       </Helmet>
 

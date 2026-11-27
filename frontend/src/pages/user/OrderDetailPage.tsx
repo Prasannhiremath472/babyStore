@@ -18,7 +18,7 @@ export default function OrderDetailPage() {
 
   return (
     <>
-      <Helmet><title>Order {order.orderNumber} - LittleNest</title></Helmet>
+      <Helmet><title>Order {order.orderNumber} - My Baby</title></Helmet>
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="section-container max-w-4xl">
           <Link to="/account/orders" className="inline-flex items-center gap-2 text-muted-foreground hover:text-primary mb-6 text-sm">

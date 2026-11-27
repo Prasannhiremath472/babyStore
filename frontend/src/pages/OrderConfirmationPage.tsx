@@ -16,7 +16,7 @@ export default function OrderConfirmationPage() {
 
   return (
     <>
-      <Helmet><title>Order Confirmed - LittleNest</title></Helmet>
+      <Helmet><title>Order Confirmed - My Baby</title></Helmet>
       <div className="min-h-screen bg-gradient-to-br from-green-50 to-teal-50 flex items-center justify-center p-6">
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}

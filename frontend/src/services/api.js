@@ -29,7 +29,8 @@ api.interceptors.response.use(
   (res) => res,
   async (err) => {
     const original = err.config;
-    if (err.response?.status === 401 && !original._retry) {
+    const isAuthCall = /\/auth\/(login|register|refresh)/.test(original?.url || '');
+    if (err.response?.status === 401 && !original._retry && !isAuthCall) {
       if (refreshing) return Promise.reject(err);
       original._retry = true;
       refreshing = true;

@@ -28,8 +28,8 @@ export default function AuthLayout() {
                 <span className="text-3xl">🐣</span>
               </div>
               <div>
-                <h1 className="text-3xl font-display font-bold text-foreground">LittleNest</h1>
-                <p className="text-sm text-gray-500 font-medium">Premium Baby & Kids</p>
+                <h1 className="text-3xl font-display font-bold text-foreground">My Baby</h1>
+                <p className="text-sm text-gray-500 font-medium">The New Born Baby Shop</p>
               </div>
             </div>
           </Link>
@@ -64,7 +64,7 @@ export default function AuthLayout() {
           <div className="lg:hidden text-center mb-8">
             <Link to="/" className="inline-flex items-center gap-2">
               <span className="text-3xl">🐣</span>
-              <span className="text-2xl font-display font-bold">LittleNest</span>
+              <span className="text-2xl font-display font-bold">My Baby</span>
             </Link>
           </div>
           <Outlet />

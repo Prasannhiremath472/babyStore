@@ -28,47 +28,42 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
-let isRefreshing = false;
-let failedQueue: Array<{ resolve: (token: string) => void; reject: (err: any) => void }> = [];
-
-const processQueue = (error: any, token: string | null = null) => {
-  failedQueue.forEach(p => error ? p.reject(error) : p.resolve(token!));
-  failedQueue = [];
+// One refresh at a time; every request that hit a 401 waits for the same result
+let refreshing: Promise<string> | null = null;
+const refreshAccessToken = (): Promise<string> => {
+  if (!refreshing) {
+    const refreshToken = localStorage.getItem('refreshToken');
+    if (!refreshToken) return Promise.reject(new Error('No refresh token'));
+    // Plain axios (not apiClient) so this call can't trigger the interceptor again
+    refreshing = axios.post(`${BASE_URL}/auth/refresh`, { refreshToken })
+      .then(res => {
+        const { accessToken, refreshToken: newRefresh } = res.data.data;
+        localStorage.setItem('accessToken', accessToken);
+        if (newRefresh) localStorage.setItem('refreshToken', newRefresh);
+        return accessToken as string;
+      })
+      .finally(() => { refreshing = null; });
+  }
+  return refreshing;
 };
 
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const originalRequest = error.config as any;
+    const original = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
+    const url = original?.url || '';
+    // A wrong password or a duplicate sign-up is a normal error for the form to show, not an expired session
+    const isAuthCall = url.includes('/auth/login') || url.includes('/auth/register') || url.includes('/auth/refresh');
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        }).then(token => {
-          originalRequest.headers.Authorization = `Bearer ${token}`;
-          return apiClient(originalRequest);
-        });
-      }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
+    if (error.response?.status === 401 && original && !isAuthCall && !original._retry) {
+      original._retry = true;
       try {
-        const response = await apiClient.post('/auth/refresh');
-        const { accessToken } = response.data.data;
-        localStorage.setItem('accessToken', accessToken);
-        apiClient.defaults.headers.common.Authorization = `Bearer ${accessToken}`;
-        processQueue(null, accessToken);
-        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
-        return apiClient(originalRequest);
-      } catch (err) {
-        processQueue(err, null);
+        const token = await refreshAccessToken();
+        original.headers.Authorization = `Bearer ${token}`;
+        return apiClient(original);
+      } catch {
         store.dispatch(clearCredentials());
         window.location.href = '/login';
-        return Promise.reject(err);
-      } finally {
-        isRefreshing = false;
       }
     }
 

@@ -29,7 +29,7 @@ export default function RegisterPage() {
     <div>
       <div className="mb-8">
         <h2 className="text-3xl font-display font-bold">Create Account</h2>
-        <p className="text-muted-foreground mt-2">Join the LittleNest family today</p>
+        <p className="text-muted-foreground mt-2">Join the My Baby family today</p>
       </div>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-2 gap-4">

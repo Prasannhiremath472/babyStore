@@ -14,7 +14,7 @@ export default function WishlistPage() {
 
   return (
     <>
-      <Helmet><title>My Wishlist - LittleNest</title></Helmet>
+      <Helmet><title>My Wishlist - My Baby</title></Helmet>
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="section-container">
           <h1 className="text-2xl font-display font-bold mb-6">My Wishlist ({items.length})</h1>

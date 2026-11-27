@@ -16,7 +16,7 @@ export default function DashboardPage() {
   const { user } = useAppSelector(s => s.auth);
   return (
     <>
-      <Helmet><title>My Account - LittleNest</title></Helmet>
+      <Helmet><title>My Account - My Baby</title></Helmet>
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="section-container max-w-4xl">
           {/* Profile card */}

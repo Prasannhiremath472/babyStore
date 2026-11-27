@@ -5,7 +5,7 @@ import { Helmet } from 'react-helmet-async';
 export default function NotFoundPage() {
   return (
     <>
-      <Helmet><title>Page Not Found - LittleNest</title></Helmet>
+      <Helmet><title>Page Not Found - My Baby</title></Helmet>
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-peach/20 to-brand-lavender/20">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center p-8">
           <span className="text-9xl block mb-6">🔍</span>

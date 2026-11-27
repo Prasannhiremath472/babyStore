@@ -69,6 +69,7 @@ const authSlice = createSlice({
       state.accessToken = null;
       state.isAuthenticated = false;
       localStorage.removeItem('accessToken');
+      localStorage.removeItem('refreshToken');
     },
     setUser(state, action: PayloadAction<User>) {
       state.user = action.payload;
@@ -86,6 +87,7 @@ const authSlice = createSlice({
         state.accessToken = action.payload.data.accessToken;
         state.isAuthenticated = true;
         localStorage.setItem('accessToken', action.payload.data.accessToken);
+        if (action.payload.data.refreshToken) localStorage.setItem('refreshToken', action.payload.data.refreshToken);
       })
       .addCase(loginThunk.rejected, (state, action) => {
         state.isLoading = false;
@@ -96,6 +98,7 @@ const authSlice = createSlice({
         state.accessToken = null;
         state.isAuthenticated = false;
         localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
       });
   },
 });
