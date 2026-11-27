@@ -13,10 +13,16 @@ const { authenticate, isAdmin } = require('../middleware/auth');
 // Order: explicit env var → local dev sibling folder → Hostinger frontend docroot
 // (the API and the frontend are separate website folders on Hostinger).
 const resolveImagesPath = () => {
+  // On Hostinger this app lives at /home/<user>/domains/<api-domain>/..., so the account
+  // root is everything before "/domains/"
+  const m = __dirname.replace(/\\/g, '/').match(/^(.*?)\/domains\//);
+  const hostingerImages = m
+    ? path.join(m[1], 'domains', process.env.FRONTEND_DOMAIN || 'mybabystore.net', 'public_html', 'images')
+    : null;
   const candidates = [
     process.env.FRONTEND_IMAGES_PATH,
     path.join(__dirname, '..', '..', 'frontend', 'public', 'images'),
-    path.join(require('os').homedir(), 'domains', 'mybabystore.net', 'public_html', 'images'),
+    hostingerImages,
   ].filter(Boolean);
   return candidates.find(p => fs.existsSync(p)) || candidates[0];
 };
